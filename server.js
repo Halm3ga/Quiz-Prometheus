@@ -85,14 +85,6 @@ function cleanupDisconnectedPlayers(lobby) {
   const activeSocketIds = new Set(io.sockets.sockets.keys());
   let changed = false;
 
-  if (lobby.quizmasterId && !activeSocketIds.has(lobby.quizmasterId)) {
-    io.to(getLobbyRoom(lobby.code)).emit("quiz-ended", {
-      reason: "Quizmaster disconnected",
-    });
-    lobbies.delete(lobby.code);
-    return true;
-  }
-
   for (const [token, player] of Array.from(lobby.players.entries())) {
     if (!player.socketId || !activeSocketIds.has(player.socketId)) {
       lobby.players.delete(token);
@@ -159,10 +151,6 @@ function removePlayerFromLobby(socketId) {
   if (!lobby) return false;
 
   if (lobby.quizmasterId === socketId) {
-    io.to(getLobbyRoom(lobby.code)).emit("quiz-ended", {
-      reason: "Quizmaster disconnected",
-    });
-    lobbies.delete(lobby.code);
     return true;
   }
 
@@ -365,15 +353,6 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const unnamed = Array.from(lobby.players.values()).filter((p) => p.socketId && !p.name);
-    if (unnamed.length > 0) {
-      callback?.({
-        ok: false,
-        error: `${unnamed.length} player(s) still need to set their name.`,
-      });
-      return;
-    }
-
     const connectedCount = Array.from(lobby.players.values()).filter((p) => p.socketId).length;
     if (connectedCount === 0) {
       callback?.({ ok: false, error: "At least one player must join before starting." });
@@ -427,6 +406,11 @@ io.on("connection", (socket) => {
     const player = lobby ? getPlayerBySocket(lobby, socket.id) : null;
     if (!lobby || !player) {
       callback?.({ ok: false, error: "Not in lobby." });
+      return;
+    }
+
+    if (!player.name) {
+      callback?.({ ok: false, error: "Set your name before you can participate in this question." });
       return;
     }
 
