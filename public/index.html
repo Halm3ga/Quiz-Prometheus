@@ -148,7 +148,7 @@
           <p class="panel-label">Scan to join</p>
           <p class="muted small">Players scan this QR — no link typing needed.</p>
           <div class="qr-wrap">
-            <canvas id="join-qr" width="180" height="180" aria-label="Join QR code"></canvas>
+            <div id="join-qr" aria-label="Join QR code"></div>
           </div>
           <div class="join-link-row">
             <input id="join-link" type="text" readonly />
@@ -210,7 +210,7 @@
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+    <script src="/js/qrcode.min.js"></script>
     <script src="/js/audio.js"></script>
     <script src="/js/app.js"></script>
   </body>

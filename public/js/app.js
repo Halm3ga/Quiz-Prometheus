@@ -411,14 +411,18 @@
     const linkInput = document.getElementById("join-link");
     if (linkInput) linkInput.value = joinUrl;
 
-    const canvas = document.getElementById("join-qr");
-    if (canvas && window.QRCode) {
-      QRCode.toCanvas(canvas, joinUrl, {
-        width: 180,
-        margin: 1,
-        color: { dark: "#111111", light: "#ffffff" },
-      });
-    }
+    const qrContainer = document.getElementById("join-qr");
+    if (!qrContainer || typeof QRCode === "undefined") return;
+
+    qrContainer.innerHTML = "";
+    new QRCode(qrContainer, {
+      text: joinUrl,
+      width: 180,
+      height: 180,
+      colorDark: "#111111",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.H,
+    });
   }
 
   document.getElementById("copy-link-btn")?.addEventListener("click", async () => {
