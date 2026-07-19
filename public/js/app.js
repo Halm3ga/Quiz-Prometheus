@@ -121,6 +121,9 @@
   }
 
   function clearSession() {
+    if (state.role === "player") {
+      socket.emit("leave-lobby");
+    }
     sessionStorage.removeItem("quizSession");
     state.role = null;
     state.lobby = null;
@@ -184,10 +187,14 @@
     });
   });
 
-  function updateTeamSelect(lobby) {
-    const wrap = document.getElementById("team-select-wrap");
-    const select = document.getElementById("player-team");
-    wrap.classList.toggle("hidden", !lobby.teamsEnabled);
+  function updateTeamSelect(lobby, selectId = "player-team") {
+    const wrapId = selectId === "player-team" ? "team-select-wrap" : "player-team-panel";
+    const wrap = document.getElementById(wrapId);
+    const select = document.getElementById(selectId);
+    if (!wrap || !select) return;
+
+    const showTeams = lobby.teamsEnabled && lobby.teams.length > 0;
+    wrap.classList.toggle("hidden", !showTeams);
     select.innerHTML = '<option value="">Choose a team</option>';
     lobby.teams.forEach((team) => {
       const opt = document.createElement("option");
@@ -195,10 +202,36 @@
       opt.textContent = team.name;
       select.appendChild(opt);
     });
-    if (state.playerTeamId) {
-      select.value = state.playerTeamId;
+
+    const me = getCurrentPlayer();
+    const currentTeamId = me?.teamId || state.playerTeamId;
+    if (currentTeamId) {
+      select.value = currentTeamId;
     }
   }
+
+  function submitTeamChoice(teamId) {
+    const errorEl = document.getElementById("player-team-error");
+    showError(errorEl, "");
+
+    socket.emit("set-team", { teamId }, (res) => {
+      if (!res.ok) {
+        showError(errorEl, res.error);
+        return;
+      }
+      state.playerTeamId = teamId;
+      saveSession();
+      if (state.lobby) {
+        renderPlayerLobby(state.lobby);
+      }
+    });
+  }
+
+  document.getElementById("player-lobby-team")?.addEventListener("change", (e) => {
+    const teamId = e.target.value;
+    if (!teamId) return;
+    submitTeamChoice(teamId);
+  });
 
   document.getElementById("player-setup-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -207,7 +240,7 @@
     const errorEl = document.getElementById("player-setup-error");
     showError(errorEl, "");
 
-    if (state.lobby?.teamsEnabled && !teamId) {
+    if (state.lobby?.teamsEnabled && state.lobby.teams.length > 0 && !teamId) {
       showError(errorEl, "Please choose a team.");
       return;
     }
@@ -323,6 +356,7 @@
       renderQuizmaster(lobby);
     } else if (state.role === "player") {
       updateTeamSelect(lobby);
+      updateTeamSelect(lobby, "player-lobby-team");
       renderPlayerLobby(lobby);
     }
   });
@@ -475,11 +509,18 @@
     } else {
       lobby.buzzOrder.forEach((entry, index) => {
         const li = document.createElement("li");
-        li.innerHTML = `
-          <span class="rank">#${index + 1}</span>
-          ${entry.name}
-          ${entry.teamName ? `<span class="muted small"> · ${entry.teamName}</span>` : ""}
-        `;
+        if (entry.teamName) {
+          li.innerHTML = `
+            <span class="rank">#${index + 1}</span>
+            <span class="team-buzz-chip" style="background:${entry.teamColor || "#f47321"}22;color:${entry.teamColor || "#f47321"}">${entry.teamName}</span>
+            <strong>${entry.name}</strong>
+          `;
+        } else {
+          li.innerHTML = `
+            <span class="rank">#${index + 1}</span>
+            <strong>${entry.name}</strong>
+          `;
+        }
         buzzList.appendChild(li);
       });
     }
@@ -498,6 +539,9 @@
     document.getElementById("player-display-name").textContent = state.playerName;
 
     const me = getCurrentPlayer();
+    if (me?.teamId) {
+      state.playerTeamId = me.teamId;
+    }
     const team = lobby.teams.find((t) => t.id === me?.teamId);
     const teamLabel = document.getElementById("player-team-label");
     if (team) {
@@ -521,6 +565,13 @@
     const buzzStatus = document.getElementById("buzz-status");
 
     endedPanel.classList.add("hidden");
+
+    const teamPanel = document.getElementById("player-team-panel");
+    const showTeamPicker = lobby.teamsEnabled && lobby.teams.length > 0 && lobby.phase === "lobby";
+    teamPanel?.classList.toggle("hidden", !showTeamPicker);
+    if (showTeamPicker) {
+      updateTeamSelect(lobby, "player-lobby-team");
+    }
 
     if (lobby.phase === "lobby") {
       waitPanel.classList.remove("hidden");

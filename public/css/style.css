@@ -582,10 +582,21 @@ textarea {
   border-bottom: 0;
 }
 
+.buzz-order-list .team-buzz-chip {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
 .buzz-order-list .rank {
   color: var(--primary);
   margin-right: 8px;
 }
+
 
 .empty-state {
   font-weight: 400;

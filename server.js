@@ -40,12 +40,16 @@ function getLobbyRoom(code) {
 }
 
 function serializeLobby(lobby) {
+  const activeSocketIds = new Set(io.sockets.sockets.keys());
+  const connectedPlayers = Array.from(lobby.players.values()).filter(
+    (p) => p.socketId && activeSocketIds.has(p.socketId)
+  );
   return {
     code: lobby.code,
     teamsEnabled: lobby.teamsEnabled,
     phase: lobby.phase,
     question: lobby.question,
-    players: Array.from(lobby.players.values()).map((p) => ({
+    players: connectedPlayers.map((p) => ({
       id: p.id,
       name: p.name,
       teamId: p.teamId,
@@ -75,14 +79,62 @@ function findLobbyBySocket(socketId) {
   return null;
 }
 
+function cleanupDisconnectedPlayers(lobby) {
+  if (!lobby) return false;
+
+  const activeSocketIds = new Set(io.sockets.sockets.keys());
+  let changed = false;
+
+  if (lobby.quizmasterId && !activeSocketIds.has(lobby.quizmasterId)) {
+    io.to(getLobbyRoom(lobby.code)).emit("quiz-ended", {
+      reason: "Quizmaster disconnected",
+    });
+    lobbies.delete(lobby.code);
+    return true;
+  }
+
+  for (const [token, player] of Array.from(lobby.players.entries())) {
+    if (!player.socketId || !activeSocketIds.has(player.socketId)) {
+      lobby.players.delete(token);
+      changed = true;
+    }
+  }
+
+  for (const [socketId] of Array.from(lobby.socketToPlayer.entries())) {
+    if (!activeSocketIds.has(socketId)) {
+      lobby.socketToPlayer.delete(socketId);
+      changed = true;
+    }
+  }
+
+  lobby.buzzOrder = lobby.buzzOrder.filter((entry) => {
+    const stillPresent = lobby.players.has(entry.playerId);
+    if (!stillPresent) changed = true;
+    return stillPresent;
+  });
+
+  if (changed) {
+    broadcastLobby(lobby.code);
+  }
+
+  return changed;
+}
+
 function attachPlayerToLobby(lobby, socket, clientToken) {
   if (!lobby.socketToPlayer) {
     lobby.socketToPlayer = new Map();
   }
 
+  cleanupDisconnectedPlayers(lobby);
+
   let player = lobby.players.get(clientToken);
   if (player?.socketId && player.socketId !== socket.id) {
-    lobby.socketToPlayer.delete(player.socketId);
+    if (!io.sockets.sockets.has(player.socketId)) {
+      lobby.players.delete(clientToken);
+      player = null;
+    } else {
+      lobby.socketToPlayer.delete(player.socketId);
+    }
   }
 
   if (!player) {
@@ -104,25 +156,24 @@ function attachPlayerToLobby(lobby, socket, clientToken) {
 
 function removePlayerFromLobby(socketId) {
   const lobby = findLobbyBySocket(socketId);
-  if (!lobby) return;
+  if (!lobby) return false;
 
   if (lobby.quizmasterId === socketId) {
     io.to(getLobbyRoom(lobby.code)).emit("quiz-ended", {
       reason: "Quizmaster disconnected",
     });
     lobbies.delete(lobby.code);
-    return;
+    return true;
   }
 
   const token = lobby.socketToPlayer?.get(socketId);
-  if (!token) return;
+  if (!token) return false;
 
   lobby.socketToPlayer.delete(socketId);
-  const player = lobby.players.get(token);
-  if (player) {
-    player.socketId = null;
-  }
+  lobby.players.delete(token);
+  lobby.buzzOrder = lobby.buzzOrder.filter((entry) => entry.playerId !== token);
   broadcastLobby(lobby.code);
+  return true;
 }
 
 app.use(express.static(path.join(__dirname, "public")));
@@ -215,6 +266,39 @@ io.on("connection", (socket) => {
     broadcastLobby(lobby.code);
   });
 
+  socket.on("set-team", ({ teamId }, callback) => {
+    const lobby = findLobbyBySocket(socket.id);
+    const player = lobby ? getPlayerBySocket(lobby, socket.id) : null;
+    if (!lobby || !player) {
+      callback?.({ ok: false, error: "Not in a lobby as a player." });
+      return;
+    }
+
+    if (!lobby.teamsEnabled) {
+      callback?.({ ok: false, error: "Teams are not enabled." });
+      return;
+    }
+
+    if (lobby.phase !== "lobby") {
+      callback?.({ ok: false, error: "Team changes are only allowed while waiting in the lobby." });
+      return;
+    }
+
+    if (!teamId || !lobby.teams.has(teamId)) {
+      callback?.({ ok: false, error: "Please choose a valid team." });
+      return;
+    }
+
+    player.teamId = teamId;
+    callback?.({ ok: true, playerId: player.id });
+    broadcastLobby(lobby.code);
+  });
+
+  socket.on("leave-lobby", (_payload, callback) => {
+    removePlayerFromLobby(socket.id);
+    callback?.({ ok: true });
+  });
+
   socket.on("toggle-teams", ({ enabled }, callback) => {
     const lobby = findLobbyBySocket(socket.id);
     if (!lobby || lobby.quizmasterId !== socket.id) {
@@ -281,7 +365,7 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const unnamed = Array.from(lobby.players.values()).filter((p) => !p.name);
+    const unnamed = Array.from(lobby.players.values()).filter((p) => p.socketId && !p.name);
     if (unnamed.length > 0) {
       callback?.({
         ok: false,
@@ -290,9 +374,23 @@ io.on("connection", (socket) => {
       return;
     }
 
-    if (lobby.players.size === 0) {
+    const connectedCount = Array.from(lobby.players.values()).filter((p) => p.socketId).length;
+    if (connectedCount === 0) {
       callback?.({ ok: false, error: "At least one player must join before starting." });
       return;
+    }
+
+    if (lobby.teamsEnabled && lobby.teams.size > 0) {
+      const unteamed = Array.from(lobby.players.values()).filter(
+        (p) => p.socketId && p.name && !p.teamId
+      );
+      if (unteamed.length > 0) {
+        callback?.({
+          ok: false,
+          error: `${unteamed.length} player(s) still need to join a team.`,
+        });
+        return;
+      }
     }
 
     lobby.phase = "question";
@@ -413,6 +511,12 @@ io.on("connection", (socket) => {
     removePlayerFromLobby(socket.id);
   });
 });
+
+setInterval(() => {
+  for (const lobby of lobbies.values()) {
+    cleanupDisconnectedPlayers(lobby);
+  }
+}, 10000);
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Quiz Buzzer running at http://localhost:${PORT}`);

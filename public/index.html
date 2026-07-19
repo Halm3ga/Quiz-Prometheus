@@ -97,6 +97,16 @@
           <p>Playing as <strong id="player-display-name"></strong></p>
           <p id="player-team-label" class="muted hidden"></p>
         </div>
+        <div id="player-team-panel" class="panel hidden">
+          <p class="panel-label">Your team</p>
+          <p class="muted small">Choose or change your team while waiting in the lobby.</p>
+          <label class="field" style="margin-bottom: 0">
+            <select id="player-lobby-team">
+              <option value="">Choose a team</option>
+            </select>
+          </label>
+          <p id="player-team-error" class="error hidden"></p>
+        </div>
         <div id="player-question-panel" class="panel hidden">
           <p class="panel-label">Question</p>
           <p id="player-question-text" class="question-text"></p>
