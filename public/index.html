@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f47321" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Prometheus Quiz</title>
+    <link rel="icon" href="/images/prometheus-logo.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/images/prometheus-logo.png" />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Home -->
+      <section id="screen-home" class="screen active">
+        <header class="hero">
+          <img src="/images/prometheus-logo.png" alt="Prometheus" class="brand-logo" />
+          <p class="eyebrow">Real-time quiz</p>
+          <h1>Prometheus</h1>
+          <p class="subtitle">Host a quiz or scan to join. Buzz in when the question opens.</p>
+        </header>
+        <div class="card-stack">
+          <button class="card-btn primary" data-action="go-quizmaster">
+            <span class="card-btn-title">Quizmaster</span>
+            <span class="card-btn-desc">Create a lobby and run the game</span>
+          </button>
+          <button class="card-btn" data-action="go-join">
+            <span class="card-btn-title">Join Quiz</span>
+            <span class="card-btn-desc">Scan the QR code or enter a lobby code</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Join -->
+      <section id="screen-join" class="screen">
+        <button class="back-btn" data-action="go-home">&larr; Back</button>
+        <header class="page-header">
+          <img src="/images/prometheus-logo.png" alt="" class="brand-logo small" style="margin: 0 0 12px" />
+          <h2>Join a Quiz</h2>
+          <p>Enter the code shown by your quizmaster, or scan their QR code.</p>
+        </header>
+        <form id="join-form" class="form">
+          <label class="field">
+            <span>Lobby code</span>
+            <input
+              id="join-code"
+              type="text"
+              maxlength="6"
+              autocomplete="off"
+              autocapitalize="characters"
+              placeholder="ABC123"
+              required
+            />
+          </label>
+          <button type="submit" class="btn primary full">Join lobby</button>
+        </form>
+        <p id="join-error" class="error hidden"></p>
+      </section>
+
+      <!-- Player setup -->
+      <section id="screen-player-setup" class="screen">
+        <header class="page-header">
+          <h2>Set your name</h2>
+          <p>Lobby <strong id="player-lobby-code"></strong></p>
+        </header>
+        <form id="player-setup-form" class="form">
+          <label class="field">
+            <span>Display name</span>
+            <input id="player-name" type="text" maxlength="24" placeholder="Your name" required />
+          </label>
+          <div id="team-select-wrap" class="field hidden">
+            <span>Team</span>
+            <select id="player-team">
+              <option value="">Choose a team</option>
+            </select>
+          </div>
+          <button type="submit" class="btn primary full">Save &amp; join lobby</button>
+        </form>
+        <p id="player-setup-error" class="error hidden"></p>
+      </section>
+
+      <!-- Player lobby -->
+      <section id="screen-player-lobby" class="screen">
+        <div class="brand-bar">
+          <img src="/images/prometheus-logo.png" alt="" class="brand-logo small" />
+          <span class="brand-name">Prometheus</span>
+        </div>
+        <header class="status-bar">
+          <div>
+            <p class="eyebrow">Lobby</p>
+            <p class="code-display" id="player-wait-code"></p>
+          </div>
+          <div class="pill" id="player-phase-pill">Waiting</div>
+        </header>
+        <div class="player-banner">
+          <p>Playing as <strong id="player-display-name"></strong></p>
+          <p id="player-team-label" class="muted hidden"></p>
+        </div>
+        <div id="player-question-panel" class="panel hidden">
+          <p class="panel-label">Question</p>
+          <p id="player-question-text" class="question-text"></p>
+        </div>
+        <div id="player-wait-panel" class="panel center">
+          <p class="muted">Waiting for the quizmaster to start…</p>
+        </div>
+        <div id="player-buzz-panel" class="hidden">
+          <button id="buzz-btn" class="buzz-btn" disabled aria-label="Buzz in">
+            <span>Buzz!</span>
+          </button>
+          <p id="buzz-status" class="buzz-status muted">Buzzers locked</p>
+        </div>
+        <div id="player-buzzed-panel" class="panel center hidden">
+          <p class="success-text">You buzzed in!</p>
+          <p class="muted">Wait for the quizmaster…</p>
+        </div>
+        <div id="player-ended-panel" class="panel center hidden">
+          <p class="ended-text">Quiz ended</p>
+          <button class="btn full" data-action="go-home">Back to home</button>
+        </div>
+      </section>
+
+      <!-- Quizmaster -->
+      <section id="screen-quizmaster" class="screen">
+        <div class="brand-bar">
+          <img src="/images/prometheus-logo.png" alt="" class="brand-logo small" />
+          <span class="brand-name">Prometheus</span>
+        </div>
+        <header class="status-bar">
+          <div>
+            <p class="eyebrow">Lobby code</p>
+            <p class="code-display" id="qm-code"></p>
+          </div>
+          <button class="btn danger small" id="end-quiz-btn">End quiz</button>
+        </header>
+
+        <div class="panel qr-panel">
+          <p class="panel-label">Scan to join</p>
+          <p class="muted small">Players scan this QR — no link typing needed.</p>
+          <div class="qr-wrap">
+            <canvas id="join-qr" width="180" height="180" aria-label="Join QR code"></canvas>
+          </div>
+          <div class="join-link-row">
+            <input id="join-link" type="text" readonly />
+            <button type="button" class="btn small primary" id="copy-link-btn">Copy</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="row-between">
+            <div>
+              <p class="panel-label">Teams</p>
+              <p class="muted small">Optional team mode for players</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="teams-toggle" />
+              <span class="toggle-ui"></span>
+            </label>
+          </div>
+          <div id="teams-admin" class="hidden stack-gap">
+            <form id="create-team-form" class="inline-form">
+              <input id="new-team-name" type="text" maxlength="24" placeholder="Team name" />
+              <button type="submit" class="btn small">Add</button>
+            </form>
+            <ul id="teams-list" class="chip-list"></ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p class="panel-label">Players (<span id="player-count">0</span>)</p>
+          <ul id="players-list" class="player-list"></ul>
+        </div>
+
+        <div class="panel">
+          <p class="panel-label">Question phase</p>
+          <p class="muted small">Type a question or leave blank to ask it out loud.</p>
+          <textarea
+            id="question-input"
+            rows="3"
+            maxlength="500"
+            placeholder="Optional: type the question here…"
+          ></textarea>
+          <div class="btn-row">
+            <button id="start-question-btn" class="btn primary">Start question</button>
+            <button id="end-question-btn" class="btn accent hidden">Open buzzers</button>
+            <button id="reset-round-btn" class="btn hidden">Next round</button>
+          </div>
+          <p id="qm-phase-status" class="muted small"></p>
+        </div>
+
+        <div class="panel">
+          <p class="panel-label">Buzz order</p>
+          <ol id="buzz-order-list" class="buzz-order-list">
+            <li class="muted empty-state">No buzzes yet</li>
+          </ol>
+        </div>
+
+        <p id="qm-error" class="error hidden"></p>
+      </section>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+    <script src="/js/audio.js"></script>
+    <script src="/js/app.js"></script>
+  </body>
+</html>
